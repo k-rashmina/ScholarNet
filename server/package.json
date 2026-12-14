@@ -1,0 +1,16 @@
+{
+  "name": "scholarnet-server",
+  "version": "1.0.0",
+  "description": "Backend API for ScholarNet Library and Book Rental Management System",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=.env src/server.js",
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "mongoose": "^9.13.5"
+  }
+}
