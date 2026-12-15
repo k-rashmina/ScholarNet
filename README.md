@@ -1,8 +1,30 @@
-# ScholarNet · Phase 06
+# ScholarNet · Phase 08
 
-This checkpoint includes authentication, catalogue search, combined filters, pagination and GridFS cover storage. Phase 06 adds authenticated carts and a browser module for guest storage and login merging. Checkout, mail and React screens are planned in DESIGN.md. There is no root npm package.
+ScholarNet is a MERN library app. Guests can search the catalogue, filter titles and add books to a cart. Signing in or registering merges the guest cart into the account. Members can review a mock rental, confirm it and view a private receipt. The API updates stock in a MongoDB transaction and sends a confirmation through Nodemailer.
 
-## Setup
+## Run the app
+
+The client and server have separate npm packages. For a fresh installation follow the server and catalogue setup below first. If Phase 07 is already running, merge the changes into the existing project, keep server/.env and your cover PNGs, and start the client. No server changes or new database are needed.
+
+Run each row in a separate terminal from the indicated folder.
+
+| Folder | Commands | Purpose |
+| --- | --- | --- |
+| server | `npm run dev` | Start Express on port 5000 |
+| server | `npm run mail:preview` | Capture local confirmation emails when using the default SMTP settings |
+| client | `npm ci` then `npm run dev` | Install the client and open http://localhost:5173 |
+
+Vite proxies /api to http://127.0.0.1:5000 in development and preview. If the API uses another port, set the target before starting Vite, for example `$env:API_TARGET="http://127.0.0.1:5001"` in PowerShell. Keep database and email credentials on the server. To check the production build run `npm run build` then `npm run preview` from client and open the URL printed by Vite.
+
+### Walkthrough
+
+1. Open `/`, search for a title and try the category, format and availability filters.
+2. Open `/books/:id`, choose an available format, add a copy and refresh `/cart` to check guest persistence.
+3. From the cart use `/login` or `/register`. Verify the selected book is still present and adjust its quantity.
+4. Review the rental at `/checkout`. Confirming it consumes stock, so use test inventory for demonstrations.
+5. Refresh the receipt at `/orders/:id` and check the email preview. Sign out and revisit the receipt to verify the sign-in prompt.
+
+## Server setup
 
 Use Node.js 24 with npm. From the extracted scholarnet folder run the following commands.
 
@@ -17,11 +39,11 @@ Keep your existing server/.env when upgrading. For a new setup copy .env.example
 1. Paste the generated value after JWT_SECRET= in .env. Use a separate secret from your database password. Changing the signing secret invalidates existing tokens.
 2. For scholarnet-cluster01, use the exact Atlas driver URI in MONGODB_URI with /ScholarNetDB before the query string. Retain the Atlas connection options. Use a database user with read/write access to ScholarNetDB, encode special characters in credentials and allow your current IP in Atlas. The example file defaults to a running local MongoDB instance.
 3. Run `npm run dev` from server. Restart after changing .env. Use `npm start` for a single run. Keep .env private.
-4. Open http://127.0.0.1:5000/api/health and check for status ok. The server waits for MongoDB and the users email index before listening. A database outage after startup gives HTTP 503. Check PORT if the address is occupied.
+4. Open http://127.0.0.1:5000/api/health and check for status ok. The server waits for MongoDB and the user, cart and order indexes before listening. A database outage after startup gives HTTP 503. Check PORT if the address is occupied.
 
 ## Catalogue setup
 
-If you already seeded the real books in Phase 04, keep your existing .env and covers. Restart the server after merging Phase 06. No database migration or dependency change is needed.
+If you already seeded the real books in Phase 04, keep your existing .env and covers. No reseeding is required.
 
 For a first import, place a PNG for each seedKey in server/src/seed/covers, for example the-hobbit.png. The cover files are supplied separately by the developer. Alternatively set BOOK_COVERS_DIR to an absolute directory in server/.env. From server, print the expected filenames with this command.
 
@@ -68,13 +90,13 @@ Open server/auth.http in VS Code with the REST Client extension or copy the requ
 
 Registration signs the reader in immediately. The public user contains id, name and email. Names are trimmed and limited to 100 characters. Email addresses are trimmed, lowercased and uniquely indexed. Passwords must have at least eight characters and fit in 72 UTF-8 bytes. Passwords are hashed with bcrypt at cost 12. Zod validates inputs before database access.
 
-The server signs an HS256 JWT for one hour. The middleware checks signature, issuer, audience and expiry, then loads the account by its token subject. Later protected routes can use req.user.id. Client logout will clear the token. Already issued tokens remain usable until expiry unless the user is deleted or the signing secret changes.
+The server signs an HS256 JWT for one hour. The middleware checks signature, issuer, audience and expiry, then loads the account by its token subject. Later protected routes can use req.user.id. Client logout clears the token. Already issued tokens remain usable until expiry unless the user is deleted or the signing secret changes.
 
 Expect 400 for invalid fields, 409 for a duplicate email, 401 for failed login or an invalid token, and 429 after 20 failed registration or login requests per IP in 15 minutes. The limiter is in memory for a single process.
 
 ## Rental cart
 
-When upgrading from Phase 05, merge both server and client files and restart the API. Keep your current .env and local covers. No install or reseed is needed for an existing setup. Cart creation happens on first use.
+Keep both server and client updates when merging. Cart creation happens on first use.
 
 All endpoints below take an Authorization header containing Bearer followed by the login token. For writes use JSON with Content-Type application/json. Read the new version from response.cart.version after every successful change. Substitute a catalogue item's id for BOOK_ID.
 
@@ -92,7 +114,7 @@ Each successful response contains a cart with items, version, totalQuantity, uni
 
 ### Browser integration
 
-The standalone client/src/cart.mjs module uses same-origin /api requests. Use it through the future React app with the development proxy. The browser module has no package dependencies. No React screens are bundled yet.
+The standalone client/src/cart.mjs module uses same-origin /api requests. The React app uses it through the Vite proxy.
 
 ```js
 import { createCartClient } from './cart.mjs';
@@ -109,23 +131,57 @@ if (session.mergeError) {
 }
 ```
 
-Use authenticate('register', {name, email, password}) for signup. For existing authentication flows, call attach({token, user}) after login, registration or session restore. To retry a lost response, call attach again for the same account. The adapter keeps pending imports under an account-specific localStorage key until acknowledged. It holds authentication in memory. The React session provider will manage session restoration. Call logout() and clear the UI session on sign-out.
+Use authenticate('register', {name, email, password}) for signup. For existing authentication flows, call attach({token, user}) after login, registration or session restore. To retry a lost response, call attach again for the same account. The adapter keeps pending imports under an account-specific localStorage key until acknowledged. It holds authentication in memory. The React provider stores the token in sessionStorage and checks /api/auth/me on reload. Call logout() and clear the UI session on sign-out.
 
 Use add(bookId, format, quantity) to increment, setQuantity(bookId, format, quantity, version) for an absolute quantity, and remove(bookId, format, version) to delete. Guests omit version. Guest data persists on this browser. Displaying fresh book information and checking stock require an API connection.
 
+## Phase 07 checkout and confirmation email
+
+### Upgrade and run
+
+Use MongoDB Atlas or a replica set. A standalone MongoDB instance cannot commit the multi-document transaction. Keep the existing MONGODB_URI and JWT_SECRET. In server run `npm ci` with development dependencies. Use the local preview for demos or configure an SMTP provider for delivery. Start a new checkout with a nonempty cart that has sufficient stock. No payment details are collected.
+
+**Local SMTP preview.** The default host is 127.0.0.1 and port is 1025. Leave SMTP_USER and SMTP_PASS empty. Start `npm run mail:preview` in a separate server terminal before checkout, then run `npm run dev` in another server terminal. The preview prints a local .eml path for each accepted message. Open the file using a mail application. This preview never forwards messages. Use test data, remove the temporary files after review and stop the listener with Ctrl+C.
+
+**Provider delivery.** Copy the SMTP settings from server/.env.example into your private server/.env and replace them with the provider values. Supply SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and a verified MAIL_FROM. Port 465 uses implicit TLS. Other remote ports require STARTTLS. Restart the API after changing the file. Keep secrets out of Git. Do not run the preview for provider delivery.
+
+### Postman walkthrough
+
+Use the same Bearer token for the cart and order endpoints.
+
+1. GET /api/cart after adding at least one available edition. Read cart.version and confirm cart.canCheckout.
+2. POST /api/orders with Content-Type application/json. Replace the example version with the one just reviewed. Generate one fresh UUID per checkout. Save the request before sending.
+
+```json
+{
+  "cartVersion": 1,
+  "checkoutKey": "6516ff08-8b4e-418d-9585-082f6b6f8c5c"
+}
+```
+
+3. Expect HTTP 201 and an order with id, items, totalFeeCents, currency, orderDate, dueDate and emailStatus. Open GET /api/orders/ORDER_ID with the returned ID. Receipts are private. Other accounts receive HTTP 404.
+4. Repeat the exact POST to verify HTTP 200 with the original order. The cart stays empty and a second email is not sent. Reusing the key for a different version returns 409. Always reuse the same key and version after a timeout.
+5. Check GET /api/cart and the affected GET /api/books/BOOK_ID. Only the selected editions should have fewer available copies.
+
+The client adapter exposes `checkout(cart.version)` and `getOrder(orderId)`. It keeps the key in sessionStorage until the request succeeds. After an ambiguous response retry the same version. Prevent repeated clicks in the UI. On a 409 refresh the cart and review it before starting another rental.
+
+The API calculates LKR 100 per copy and a 14-day rental from server data. It saves the title and unit fee with each line. Dates are stored in UTC and formatted in Asia/Colombo for email. Empty carts, stale versions and shortages return 409. Invalid input returns 400. Anonymous requests return 401. Unsupported standalone MongoDB checkout returns 503.
+
+The email includes plain text and HTML. Sent means SMTP accepted the message, including the local preview. If delivery fails, checkout remains successful and emailStatus is failed. Show the receipt and a warning. A process interruption or a failed status update can leave pending. There is no background retry worker. Never submit a new rental to resend a message.
+
 ## Tests
 
-Run `npm test` from server for offline tests. The catalogue integration test generates temporary PNGs, so personal cover images are unnecessary for tests. Four groups need TEST_MONGODB_URI and are skipped by default. For the full suite use a local test instance with permission to create and remove a temporary database. Each account, cart and catalogue integration test creates a random ScholarNetTest_ database and removes only that database after the run. Use a dedicated test instance and keep the main Atlas credentials separate.
+Run `npm test` from server for offline tests. The catalogue integration test generates temporary PNGs, so personal cover images are unnecessary for tests. Five groups need TEST_MONGODB_URI and are skipped by default. The checkout group also skips standalone MongoDB instances. For the full suite use an initialised local replica set with permission to create and remove a temporary database. Each order, account, cart and catalogue integration test creates a random ScholarNetTest_ database and removes only that database after the run. Use a dedicated test instance and keep the main Atlas credentials separate.
 
 PowerShell
 
 ```powershell
-$env:TEST_MONGODB_URI = "mongodb://127.0.0.1:27017/ScholarNetTest"
+$env:TEST_MONGODB_URI = "mongodb://127.0.0.1:27017/ScholarNetTest?replicaSet=rs0"
 npm test
 ```
 
 macOS or Linux
 
 ```sh
-TEST_MONGODB_URI=mongodb://127.0.0.1:27017/ScholarNetTest npm test
+TEST_MONGODB_URI=mongodb://127.0.0.1:27017/ScholarNetTest?replicaSet=rs0 npm test
 ```
