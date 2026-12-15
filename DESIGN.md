@@ -43,9 +43,9 @@ All paths below start with /api. A member route takes identity only from a verif
 
 ### Catalogue
 
-Seed at least 20 distinct titles from a JavaScript object array. Include a novel, biography, textbook, comic and self-help book. Include multiple formats and sold-out examples. Render PNGs locally with Sharp and submit them as multipart form data through Multer, validate image type and size, then stream to GridFS. Reuse existing seed keys and covers on reruns. Never reset live stock on an ordinary reseed.
+Seed at least 20 distinct titles from a JavaScript object array. Include a novel, biography, textbook, comic and self-help book. Include multiple formats and sold-out examples. Read local PNGs named after each seedKey, resize with Sharp and submit them as multipart form data through Multer, validate image type and size, then stream to GridFS. Reuse existing seed keys and covers on reruns. Never reset live stock on an ordinary reseed.
 
-Trim and escape the search string for literal case-insensitive matching. OR across title, author and description, then AND with category and format filters. Use one MongoDB $elemMatch on formats for both format and positive stock. A sold-out paperback must not match an available-paperback query just because a hardcover is available. Omit the stock condition for all. Use the same query for count and results, sort by title and _id, default to page 1 and limit 10, cap limit at 50. Reset page on filter changes.
+Trim and escape the search string for literal case-insensitive matching. OR across title, author and description, then AND with category and format filters. Use one MongoDB $elemMatch on formats for both format and positive stock. A sold-out paperback must not match an available-paperback query just because a hardcover is available. Omit the stock condition for all. Use the same query for count and results, sort by title and _id, default to page 1 and limit 10, reject limits above 50. Reset page on filter changes.
 
 ### Checkout transaction
 

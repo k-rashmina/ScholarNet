@@ -1,6 +1,6 @@
-# ScholarNet · Phase 04
+# ScholarNet · Phase 05
 
-This checkpoint includes authentication, public catalogue routes and GridFS cover storage. Search, pagination, cart API, checkout, mail and React screens are planned in DESIGN.md. The client folder is a placeholder. There is no root npm package.
+This checkpoint includes authentication, catalogue search, combined filters, pagination and GridFS cover storage. The cart API, checkout, mail and React screens are planned in DESIGN.md. The client folder is a placeholder. There is no root npm package.
 
 ## Setup
 
@@ -19,25 +19,38 @@ Keep your existing server/.env when upgrading. For a new setup copy .env.example
 3. Run `npm run dev` from server. Restart after changing .env. Use `npm start` for a single run. Keep .env private.
 4. Open http://127.0.0.1:5000/api/health and check for status ok. The server waits for MongoDB and the users email index before listening. A database outage after startup gives HTTP 503. Check PORT if the address is occupied.
 
-## Catalogue setup and upgrade from Phase 03
+## Catalogue setup
 
-Keep your server/.env, including JWT_SECRET. No new variables are required. Merge the updated files, then run these commands from server.
+If you already seeded the real books in Phase 04, keep your existing .env and covers. Restart the server after merging Phase 05. No database migration or dependency change is needed.
+
+For a first import, place a PNG for each seedKey in server/src/seed/covers, for example the-hobbit.png. The cover files are supplied separately by the developer. Alternatively set BOOK_COVERS_DIR to an absolute directory in server/.env. From server, print the expected filenames with this command.
 
 ```sh
-npm ci
-npm run seed
-npm run dev
+node --input-type=module -e "import {books} from './src/seed/books.js'; console.log(books.map(b => b.seedKey + '.png').join('\n'))"
 ```
 
-If your package.json contains custom changes, retain them, install `npm install multer@2 sharp@0.35.6` and add `"seed": "node --env-file-if-exists=.env src/seed/run.js"` to scripts. npm updates the lock file. Include the catalogue import and mount from src/app.js before the 404 handler.
+Check that MONGODB_URI targets ScholarNetDB. Run `npm run seed` from server to insert 20 published titles with sample inventory. The seeder checks all required files before insertion, skips existing keys and preserves stock. Sharp fits each image to 480 × 720 pixels. A temporary local upload server accepts one cover via Multer and streams it to GridFS. Books reference covers.files and covers.chunks through coverFileId.
 
-The seed command reads the configured MONGODB_URI. Check that it targets ScholarNetDB first. It inserts 20 fictional demo titles with original covers. Existing seed keys are skipped, preserving inventory and avoiding duplicate uploads. It will not refresh changed titles or repair a manually deleted image for an existing record.
+## Search and pagination
 
-Sharp generates PNGs locally. A temporary Express server on a random loopback port accepts multipart uploads using a one-time process secret. Multer limits each request to a single cover of at most 2 MiB. Sharp verifies and re-encodes the image. The GridFS bucket stores files in covers.files and covers.chunks. The books collection references each cover by coverFileId. The temporary server stops when seeding ends.
+GET /api/books is public. All parameters are optional and can be combined. Omit category or format to include all values.
+
+| Parameter | Accepted values | Default |
+| --- | --- | --- |
+| q | Case-insensitive literal substring of title, author or description, up to 100 characters | Empty |
+| category | Fiction, Non-Fiction, Academic, Comics | Any |
+| format | Hardcover, Paperback, E-Book | Any |
+| availability | all, available | all |
+| page | Integer 1 to 1000000 | 1 |
+| limit | Integer 1 to 50 | 10 |
+
+GET /api/books?q=tolkien&category=Fiction&format=Hardcover&availability=available&page=1&limit=10 returns The Hobbit with the initial stock. Change Hardcover to Paperback to check the sold-out edition. Availability applies to the selected edition. Each matching title retains its full formats list so readers can compare editions.
+
+The response contains success, items, page, limit, total and totalPages. The count is for all filtered titles. Titles sort alphabetically with ID as the tie-breaker. No matches return an empty array and zero pages. A page past the end returns an empty array with the original count. Reset page to 1 after changing filters in the client. Invalid, duplicated or unknown parameters return HTTP 400 with code INVALID_QUERY.
 
 | Public GET path | Response |
 | --- | --- |
-| /api/books | items and total, ordered by title then ID |
+| /api/books | paged results and filtered total |
 | /api/books/:id | book with description and availableCopies for each format |
 | /api/covers/:id | PNG image streamed from GridFS |
 
@@ -61,7 +74,7 @@ Expect 400 for invalid fields, 409 for a duplicate email, 401 for failed login o
 
 ## Tests
 
-Run `npm test` from server for offline tests. Three groups need TEST_MONGODB_URI and are skipped by default. For the full suite use a local test instance with permission to create and remove a temporary database. Each account and catalogue integration test creates a random ScholarNetTest_ database and removes only that database after the run. Use a dedicated test instance and keep the main Atlas credentials separate.
+Run `npm test` from server for offline tests. The catalogue integration test generates temporary PNGs, so personal cover images are unnecessary for tests. Three groups need TEST_MONGODB_URI and are skipped by default. For the full suite use a local test instance with permission to create and remove a temporary database. Each account and catalogue integration test creates a random ScholarNetTest_ database and removes only that database after the run. Use a dedicated test instance and keep the main Atlas credentials separate.
 
 PowerShell
 
