@@ -1,5 +1,5 @@
 const formats = new Set(["Hardcover", "Paperback", "E-Book"]);
-const unitFeeCents = 10000;
+export const unitFeeCents = 10000;
 const rentalDays = 14;
 
 // Keep each format separate. Stock is checked against the catalogue at checkout.

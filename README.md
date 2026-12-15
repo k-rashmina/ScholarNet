@@ -1,6 +1,6 @@
-# ScholarNet · Phase 05
+# ScholarNet · Phase 06
 
-This checkpoint includes authentication, catalogue search, combined filters, pagination and GridFS cover storage. The cart API, checkout, mail and React screens are planned in DESIGN.md. The client folder is a placeholder. There is no root npm package.
+This checkpoint includes authentication, catalogue search, combined filters, pagination and GridFS cover storage. Phase 06 adds authenticated carts and a browser module for guest storage and login merging. Checkout, mail and React screens are planned in DESIGN.md. There is no root npm package.
 
 ## Setup
 
@@ -21,7 +21,7 @@ Keep your existing server/.env when upgrading. For a new setup copy .env.example
 
 ## Catalogue setup
 
-If you already seeded the real books in Phase 04, keep your existing .env and covers. Restart the server after merging Phase 05. No database migration or dependency change is needed.
+If you already seeded the real books in Phase 04, keep your existing .env and covers. Restart the server after merging Phase 06. No database migration or dependency change is needed.
 
 For a first import, place a PNG for each seedKey in server/src/seed/covers, for example the-hobbit.png. The cover files are supplied separately by the developer. Alternatively set BOOK_COVERS_DIR to an absolute directory in server/.env. From server, print the expected filenames with this command.
 
@@ -72,9 +72,50 @@ The server signs an HS256 JWT for one hour. The middleware checks signature, iss
 
 Expect 400 for invalid fields, 409 for a duplicate email, 401 for failed login or an invalid token, and 429 after 20 failed registration or login requests per IP in 15 minutes. The limiter is in memory for a single process.
 
+## Rental cart
+
+When upgrading from Phase 05, merge both server and client files and restart the API. Keep your current .env and local covers. No install or reseed is needed for an existing setup. Cart creation happens on first use.
+
+All endpoints below take an Authorization header containing Bearer followed by the login token. For writes use JSON with Content-Type application/json. Read the new version from response.cart.version after every successful change. Substitute a catalogue item's id for BOOK_ID.
+
+| Method | Path | JSON body |
+| --- | --- | --- |
+| GET | /api/cart | None |
+| PUT | /api/cart/items/BOOK_ID/Hardcover | `{"version":0,"quantity":2}` |
+| PUT | /api/cart/items/BOOK_ID/Hardcover | `{"version":1,"quantity":1}` |
+| DELETE | /api/cart/items/BOOK_ID/Hardcover | `{"version":2}` |
+| POST | /api/cart/merge | `{"mergeId":"f8c17c30-41bc-4eb3-8dbd-02f89a614ad5","items":[{"bookId":"BOOK_ID","format":"Hardcover","quantity":1}]}` |
+
+PUT sets the final quantity. DELETE accepts the current version in its JSON body. Only positive whole quantities are valid. Each cart supports 100 distinct editions and at most 1,000,000 copies per line, subject to inventory on normal edits. A stale version or insufficient stock returns 409. Reload the cart before editing again. A missing book or edition returns 404. Missing or invalid tokens return 401.
+
+Each successful response contains a cart with items, version, totalQuantity, unitFeeCents, totalFeeCents, currency and canCheckout. Fees are estimates of LKR 100 per copy. Stock is checked on reads and edits and remains unchanged until checkout. A merge retains excess quantities with an INSUFFICIENT_STOCK issue and canCheckout false. Adjust or remove affected lines. Retrying a merge uses the same UUID and payload. A new batch needs a new UUID. Merge receipts remain on the cart for its lifetime in this assessment.
+
+### Browser integration
+
+The standalone client/src/cart.mjs module uses same-origin /api requests. Use it through the future React app with the development proxy. The browser module has no package dependencies. No React screens are bundled yet.
+
+```js
+import { createCartClient } from './cart.mjs';
+
+const cartClient = createCartClient();
+await cartClient.add(book.id, 'Hardcover', 1);
+const session = await cartClient.authenticate('login', { email, password });
+if (session.mergeError) {
+  // Show a retry action. The authenticated session is still usable.
+  console.warn(session.mergeError.message);
+} else {
+  const current = await cartClient.read();
+  console.log(current.items);
+}
+```
+
+Use authenticate('register', {name, email, password}) for signup. For existing authentication flows, call attach({token, user}) after login, registration or session restore. To retry a lost response, call attach again for the same account. The adapter keeps pending imports under an account-specific localStorage key until acknowledged. It holds authentication in memory. The React session provider will manage session restoration. Call logout() and clear the UI session on sign-out.
+
+Use add(bookId, format, quantity) to increment, setQuantity(bookId, format, quantity, version) for an absolute quantity, and remove(bookId, format, version) to delete. Guests omit version. Guest data persists on this browser. Displaying fresh book information and checking stock require an API connection.
+
 ## Tests
 
-Run `npm test` from server for offline tests. The catalogue integration test generates temporary PNGs, so personal cover images are unnecessary for tests. Three groups need TEST_MONGODB_URI and are skipped by default. For the full suite use a local test instance with permission to create and remove a temporary database. Each account and catalogue integration test creates a random ScholarNetTest_ database and removes only that database after the run. Use a dedicated test instance and keep the main Atlas credentials separate.
+Run `npm test` from server for offline tests. The catalogue integration test generates temporary PNGs, so personal cover images are unnecessary for tests. Four groups need TEST_MONGODB_URI and are skipped by default. For the full suite use a local test instance with permission to create and remove a temporary database. Each account, cart and catalogue integration test creates a random ScholarNetTest_ database and removes only that database after the run. Use a dedicated test instance and keep the main Atlas credentials separate.
 
 PowerShell
 

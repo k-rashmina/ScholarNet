@@ -1,3 +1,4 @@
+import { Cart } from "./models/cart.js";
 import { User } from "./models/user.js";
 import { once } from "node:events";
 import { createApp } from "./app.js";
@@ -8,7 +9,7 @@ async function start() {
   const { port, mongoUri, jwtSecret } = readConfig();
   try {
     await connectDatabase(mongoUri);
-    await User.init(); // Build the unique email index before accepting requests.
+    await Promise.all([User.init(), Cart.init()]);
   } catch {
     throw new Error(
       "MongoDB connection failed. Check server/.env, database access and network settings.",
