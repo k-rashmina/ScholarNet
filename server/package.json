@@ -10,7 +10,11 @@
     "test": "node --test"
   },
   "dependencies": {
+    "bcrypt": "^6.0.0",
     "express": "^5.3.0",
-    "mongoose": "^9.13.5"
+    "express-rate-limit": "^8.7.6",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.13.5",
+    "zod": "^4.6.7"
   }
 }

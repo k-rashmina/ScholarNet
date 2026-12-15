@@ -1,3 +1,4 @@
+const secret = 'test-only'.repeat(5);
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -6,15 +7,15 @@ import { readConfig } from '../src/config/env.js';
 import { connectDatabase, disconnectDatabase } from '../src/config/database.js';
 
 async function serve(t, check) {
-  const server = createApp(check).listen(0, '127.0.0.1');
+  const server = createApp({ checkDatabase: check, jwtSecret: secret }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise(resolve => server.close(resolve)));
   return 'http://127.0.0.1:' + server.address().port;
 }
 
 test('read a local or Atlas configuration with default and custom ports', () => {
-  assert.equal(readConfig({ MONGODB_URI: 'mongodb://localhost/books' }).port, 5000);
-  assert.equal(readConfig({ PORT: '8080', MONGODB_URI: 'mongodb+srv://example.org/books' }).port, 8080);
+  assert.equal(readConfig({ JWT_SECRET: secret, MONGODB_URI: 'mongodb://localhost/books' }).port, 5000);
+  assert.equal(readConfig({ JWT_SECRET: secret, PORT: '8080', MONGODB_URI: 'mongodb+srv://example.org/books' }).port, 8080);
 });
 test('reject missing URI and invalid ports without revealing credentials', () => {
   assert.throws(() => readConfig({}), /MONGODB_URI/);
