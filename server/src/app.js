@@ -1,3 +1,4 @@
+import { catalogue } from './routes/catalogue.js';
 import { authRoutes } from './routes/auth.js';
 import express from 'express';
 import { pingDatabase } from './config/database.js';
@@ -20,6 +21,7 @@ export function createApp({ jwtSecret, checkDatabase = pingDatabase }) {
 
   app.use(express.json({ limit: '100kb' }));
   app.use('/api/auth', authRoutes(jwtSecret));
+  app.use('/api', catalogue);
 
   app.use((_req, res) => {
     res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Route not found.' });
