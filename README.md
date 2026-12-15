@@ -1,60 +1,90 @@
-# Centrion library rental project · Phase 2
+# ScholarNet · Phase 05
 
-The working API currently exposes GET /api/health. Phase 1 rental functions and tests are included. See [DESIGN.md](DESIGN.md) for the planned application. Authentication, catalogue, persistence of rentals, SMTP and React are future stages.
+This checkpoint includes authentication, catalogue search, combined filters, pagination and GridFS cover storage. The cart API, checkout, mail and React screens are planned in DESIGN.md. The client folder is a placeholder. There is no root npm package.
 
-## Start locally
+## Setup
 
-Install Node.js 24 with npm. Extract the archive, open the centrion folder in your editor and run the following from the folder containing package-lock.json.
+Use Node.js 24 with npm. From the extracted scholarnet folder run the following commands.
 
-1. Run `npm ci` to install the locked dependencies for the server workspace.
-2. Create the private config file. In PowerShell run `Copy-Item server/.env.example server/.env`. On macOS or Linux run `cp server/.env.example server/.env`. Skip this copy if you already have a private config.
-3. Choose a database below and save server/.env. Never commit this file.
-4. Run `npm run dev` for automatic restarts or `npm start` for a single run. Restart after changing the environment file.
-5. Open http://127.0.0.1:5000/api/health in a browser. Stop the server with Ctrl+C.
-
-### Database options
-
-- Local MongoDB Community Server must be running on port 27017 for the sample URI. No collections or seeds are necessary. A standalone server is enough for Phase 2. Later checkout transactions will require a replica set or Atlas.
-- MongoDB Atlas requires a running cluster. Create a database user with read/write access to centrion_library, allow your current IP in Network Access and copy the Node.js driver connection string. In server/.env replace MONGODB_URI with that URI, supply the database credentials and set the database name before the question mark. Percent-encode special characters in credentials. Keep the cluster options provided by Atlas. The example below is a template only.
-
-```dotenv
-PORT=5000
-MONGODB_URI=mongodb+srv://USERNAME:PASSWORD@CLUSTER_HOST/centrion_library?retryWrites=true&w=majority
+```sh
+cd server
+npm ci
+node -p "require('node:crypto').randomBytes(32).toString('hex')"
 ```
 
-### Check the connection
+Keep your existing server/.env when upgrading. For a new setup copy .env.example to .env in server with `Copy-Item .env.example .env` in PowerShell or `cp .env.example .env` on macOS or Linux.
 
-The API binds to loopback only. Startup waits for MongoDB. If it exits, check the URI, database user, network access and whether MongoDB is running. Change PORT if 5000 is occupied.
+1. Paste the generated value after JWT_SECRET= in .env. Use a separate secret from your database password. Changing the signing secret invalidates existing tokens.
+2. For scholarnet-cluster01, use the exact Atlas driver URI in MONGODB_URI with /ScholarNetDB before the query string. Retain the Atlas connection options. Use a database user with read/write access to ScholarNetDB, encode special characters in credentials and allow your current IP in Atlas. The example file defaults to a running local MongoDB instance.
+3. Run `npm run dev` from server. Restart after changing .env. Use `npm start` for a single run. Keep .env private.
+4. Open http://127.0.0.1:5000/api/health and check for status ok. The server waits for MongoDB and the users email index before listening. A database outage after startup gives HTTP 503. Check PORT if the address is occupied.
 
-| Condition | HTTP | Response |
+## Catalogue setup
+
+If you already seeded the real books in Phase 04, keep your existing .env and covers. Restart the server after merging Phase 05. No database migration or dependency change is needed.
+
+For a first import, place a PNG for each seedKey in server/src/seed/covers, for example the-hobbit.png. The cover files are supplied separately by the developer. Alternatively set BOOK_COVERS_DIR to an absolute directory in server/.env. From server, print the expected filenames with this command.
+
+```sh
+node --input-type=module -e "import {books} from './src/seed/books.js'; console.log(books.map(b => b.seedKey + '.png').join('\n'))"
+```
+
+Check that MONGODB_URI targets ScholarNetDB. Run `npm run seed` from server to insert 20 published titles with sample inventory. The seeder checks all required files before insertion, skips existing keys and preserves stock. Sharp fits each image to 480 × 720 pixels. A temporary local upload server accepts one cover via Multer and streams it to GridFS. Books reference covers.files and covers.chunks through coverFileId.
+
+## Search and pagination
+
+GET /api/books is public. All parameters are optional and can be combined. Omit category or format to include all values.
+
+| Parameter | Accepted values | Default |
 | --- | --- | --- |
-| Ping succeeds | 200 | `{"status":"ok","database":"connected"}` |
-| Database becomes unavailable after startup | 503 | `{"status":"unavailable","database":"disconnected"}` |
+| q | Case-insensitive literal substring of title, author or description, up to 100 characters | Empty |
+| category | Fiction, Non-Fiction, Academic, Comics | Any |
+| format | Hardcover, Paperback, E-Book | Any |
+| availability | all, available | all |
+| page | Integer 1 to 1000000 | 1 |
+| limit | Integer 1 to 50 | 10 |
 
-### Tests
+GET /api/books?q=tolkien&category=Fiction&format=Hardcover&availability=available&page=1&limit=10 returns The Hobbit with the initial stock. Change Hardcover to Paperback to check the sold-out edition. Availability applies to the selected edition. Each matching title retains its full formats list so readers can compare editions.
 
-Run `npm test` from the root. Eleven tests run without MongoDB. One live ping test is skipped unless TEST_MONGODB_URI is set in the terminal. Use a separate test database. The test runner deliberately does not load server/.env.
+The response contains success, items, page, limit, total and totalPages. The count is for all filtered titles. Titles sort alphabetically with ID as the tie-breaker. No matches return an empty array and zero pages. A page past the end returns an empty array with the original count. Reset page to 1 after changing filters in the client. Invalid, duplicated or unknown parameters return HTTP 400 with code INVALID_QUERY.
 
-PowerShell with a running local MongoDB instance
+| Public GET path | Response |
+| --- | --- |
+| /api/books | paged results and filtered total |
+| /api/books/:id | book with description and availableCopies for each format |
+| /api/covers/:id | PNG image streamed from GridFS |
+
+Open http://127.0.0.1:5000/api/books and copy an item's id into the detail route. Open the item's coverUrl on the same host to view the image. A missing format means the title has no such edition. Zero available copies means that edition is sold out.
+
+## Try the API
+
+Open server/auth.http in VS Code with the REST Client extension or copy the requests into Postman. Use the sample credentials only for disposable demo accounts. In Postman choose raw JSON for each POST and Bearer Token for the profile request. Paste only the token value into the Bearer Token field.
+
+| Method and route | Input | Success |
+| --- | --- | --- |
+| POST /api/auth/register | name, email, password | 201 with user and token |
+| POST /api/auth/login | email, password | 200 with user and token |
+| GET /api/auth/me | Authorization header with Bearer followed by a space and the token | 200 with user |
+
+Registration signs the reader in immediately. The public user contains id, name and email. Names are trimmed and limited to 100 characters. Email addresses are trimmed, lowercased and uniquely indexed. Passwords must have at least eight characters and fit in 72 UTF-8 bytes. Passwords are hashed with bcrypt at cost 12. Zod validates inputs before database access.
+
+The server signs an HS256 JWT for one hour. The middleware checks signature, issuer, audience and expiry, then loads the account by its token subject. Later protected routes can use req.user.id. Client logout will clear the token. Already issued tokens remain usable until expiry unless the user is deleted or the signing secret changes.
+
+Expect 400 for invalid fields, 409 for a duplicate email, 401 for failed login or an invalid token, and 429 after 20 failed registration or login requests per IP in 15 minutes. The limiter is in memory for a single process.
+
+## Tests
+
+Run `npm test` from server for offline tests. The catalogue integration test generates temporary PNGs, so personal cover images are unnecessary for tests. Three groups need TEST_MONGODB_URI and are skipped by default. For the full suite use a local test instance with permission to create and remove a temporary database. Each account and catalogue integration test creates a random ScholarNetTest_ database and removes only that database after the run. Use a dedicated test instance and keep the main Atlas credentials separate.
+
+PowerShell
 
 ```powershell
-$env:TEST_MONGODB_URI = "mongodb://127.0.0.1:27017/centrion_test"
+$env:TEST_MONGODB_URI = "mongodb://127.0.0.1:27017/ScholarNetTest"
 npm test
 ```
 
 macOS or Linux
 
 ```sh
-TEST_MONGODB_URI=mongodb://127.0.0.1:27017/centrion_test npm test
+TEST_MONGODB_URI=mongodb://127.0.0.1:27017/ScholarNetTest npm test
 ```
-
-### Code walkthrough
-
-- server/src/server.js validates settings, opens MongoDB, starts HTTP and handles shutdown.
-- server/src/config/env.js reads and checks environment variables. Node loads .env through the npm scripts.
-- server/src/config/database.js handles Mongoose connections and ping.
-- server/src/app.js creates the Express app. Injecting a database check lets tests simulate failures without stopping MongoDB.
-- server/src/rental.js contains the Phase 1 cart and pricing logic.
-- server/test contains HTTP, configuration and rental tests.
-
-Express handles HTTP requests. Mongoose manages the database connection. Native Node watch mode and environment file support keep development dependencies small.

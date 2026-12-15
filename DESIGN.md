@@ -1,4 +1,4 @@
-# Library & Book Rental Management System
+# ScholarNet · Library & Book Rental Management System
 
 ## Scope and user journey
 
@@ -35,7 +35,7 @@ All paths below start with /api. A member route takes identity only from a verif
 | Session | GET /auth/me | Member. Restore profile from a bearer token held in sessionStorage. Remove it on logout or expiry. |
 | Catalogue / | GET /books?q=sea&category=Fiction&format=Paperback&availability=available&page=1&limit=10 | Public. Return items, page, limit, total and totalPages. |
 | Details /books/:id | GET /books/:id, GET /covers/:fileId | Public. Show stock per format. Stream the cover with its content type. |
-| Seed command only | POST /internal/covers | Enable only during seeding with a private seed token. Multer accepts one bounded image and writes to GridFS. Return file ID. |
+| Seed command only | POST /internal/covers | Enable only during seeding with an automatically generated private seed token. Multer accepts one bounded image and writes to GridFS. Return file ID. |
 | Cart /cart | GET /cart, PUT /cart/items/:bookId/:format, DELETE /cart/items/:bookId/:format | Member. PUT sets an absolute positive quantity. Check cart version to prevent stale edits. Guests use localStorage. |
 | After authentication | POST /cart/merge | Member. Send guest items and a stable merge ID. Validate against catalogue, merge once, save and acknowledge before clearing guest storage. |
 | Checkout /checkout | POST /orders | Member. Accept a checkout key and reviewed cart version. Compute fees from the saved cart. Return the order. |
@@ -43,9 +43,9 @@ All paths below start with /api. A member route takes identity only from a verif
 
 ### Catalogue
 
-Seed at least 20 distinct titles from a JavaScript object array. Include a novel, biography, textbook, comic and self-help book. Include multiple formats and sold-out examples. Submit local cover files as multipart form data through Multer, validate image type and size, then stream to GridFS. Reuse existing seed keys and covers on reruns. Never reset live stock on an ordinary reseed.
+Seed at least 20 distinct titles from a JavaScript object array. Include a novel, biography, textbook, comic and self-help book. Include multiple formats and sold-out examples. Read local PNGs named after each seedKey, resize with Sharp and submit them as multipart form data through Multer, validate image type and size, then stream to GridFS. Reuse existing seed keys and covers on reruns. Never reset live stock on an ordinary reseed.
 
-Trim and escape the search string for literal case-insensitive matching. OR across title, author and description, then AND with category and format filters. Use one MongoDB $elemMatch on formats for both format and positive stock. A sold-out paperback must not match an available-paperback query just because a hardcover is available. Omit the stock condition for all. Use the same query for count and results, sort by title and _id, default to page 1 and limit 10, cap limit at 50. Reset page on filter changes.
+Trim and escape the search string for literal case-insensitive matching. OR across title, author and description, then AND with category and format filters. Use one MongoDB $elemMatch on formats for both format and positive stock. A sold-out paperback must not match an available-paperback query just because a hardcover is available. Omit the stock condition for all. Use the same query for count and results, sort by title and _id, default to page 1 and limit 10, reject limits above 50. Reset page on filter changes.
 
 ### Checkout transaction
 
@@ -66,4 +66,4 @@ Trim and escape the search string for literal case-insensitive matching. OR acro
 | 5. Orders and email | Race two members for the last copy. Verify one success, rollback on a later unavailable line, safe retries, private receipts and SMTP success and failure. |
 | 6. React and handover | Run the full guest-to-receipt journey. Check loading, empty and error states. Verify setup from a fresh clone. |
 
-Planned configuration in .env.example includes MONGODB_URI, JWT_SECRET, PORT, SEED_TOKEN, SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and MAIL_FROM. Keep credentials out of Git. Document the seed command, development commands, test mailbox and troubleshooting in the final README. Submit source, README and configuration instructions by 16 December 2026 at 11:59 pm Sri Lanka time.
+Planned configuration in .env.example includes MONGODB_URI, JWT_SECRET, PORT, SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and MAIL_FROM. Keep credentials out of Git. Document the seed command, development commands, test mailbox and troubleshooting in the final README. Submit source, README and configuration instructions by 16 December 2026 at 11:59 pm Sri Lanka time.

@@ -1,0 +1,31 @@
+@base = http://127.0.0.1:5000/api
+
+### Check the API
+GET {{base}}/health
+
+### Register a local demo account once
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{
+  "name": "Demo Reader",
+  "email": "demo@example.com",
+  "password": "DemoReader-2026!"
+}
+
+### Sign in before requesting the profile
+# @name login
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "demo@example.com",
+  "password": "DemoReader-2026!"
+}
+
+### Get the profile using the login response
+GET {{base}}/auth/me
+Authorization: Bearer {{login.response.body.$.token}}
+
+### Expect 401 without a token
+GET {{base}}/auth/me
