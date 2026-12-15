@@ -20,7 +20,7 @@ The assignment prioritises backend behaviour. Build one React app (Vite, React R
 | users | _id, name, email (trimmed, lower-case, unique index), passwordHash (bcrypt, excluded from responses), createdAt |
 | books | _id, seedKey (unique), title, author, description, category, coverFileId, formats [{format, availableCopies}]. Validate a non-empty array, unique formats and non-negative integer counts. |
 | covers.files and covers.chunks | GridFS bucket named covers. Reference the file ObjectId from books. |
-| carts | _id, userId (unique), items [{bookId, format, quantity}], version, lastMergeId, updatedAt. One cart per member. |
+| carts | _id, userId (unique), items [{bookId, format, quantity}], version, merges [{mergeId, digest}], updatedAt. One cart per member. |
 | orders | _id, userId, checkoutKey, items [{bookId, title, format, quantity, unitFeeCents}], totalFeeCents, currency, orderDate, dueDate, emailStatus. Unique index on (userId, checkoutKey). |
 
 Use Fiction, Non-Fiction, Academic and Comics. Formats are Hardcover, Paperback and E-Book. Snapshot the title and price on each order so future catalogue changes cannot change a receipt. Keep cover bytes out of list responses.
@@ -36,8 +36,8 @@ All paths below start with /api. A member route takes identity only from a verif
 | Catalogue / | GET /books?q=sea&category=Fiction&format=Paperback&availability=available&page=1&limit=10 | Public. Return items, page, limit, total and totalPages. |
 | Details /books/:id | GET /books/:id, GET /covers/:fileId | Public. Show stock per format. Stream the cover with its content type. |
 | Seed command only | POST /internal/covers | Enable only during seeding with an automatically generated private seed token. Multer accepts one bounded image and writes to GridFS. Return file ID. |
-| Cart /cart | GET /cart, PUT /cart/items/:bookId/:format, DELETE /cart/items/:bookId/:format | Member. PUT sets an absolute positive quantity. Check cart version to prevent stale edits. Guests use localStorage. |
-| After authentication | POST /cart/merge | Member. Send guest items and a stable merge ID. Validate against catalogue, merge once, save and acknowledge before clearing guest storage. |
+| Cart /cart | GET /cart, PUT /cart/items/:bookId/:format, DELETE /cart/items/:bookId/:format | Member. PUT sets an absolute positive quantity. Send version in the JSON body of PUT and DELETE to prevent stale edits. Guests use localStorage. |
+| After authentication | POST /cart/merge | Member. Send guest items and a stable merge ID. Validate against catalogue, write the merged items and receipt together, then clear pending browser storage on acknowledgement. |
 | Checkout /checkout | POST /orders | Member. Accept a checkout key and reviewed cart version. Compute fees from the saved cart. Return the order. |
 | Confirmation /orders/:id | GET /orders/:id | Member. Query by both order ID and authenticated user ID. Display summary and email status. |
 

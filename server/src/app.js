@@ -1,3 +1,4 @@
+import { cartRoutes } from "./routes/cart.js";
 import { catalogue } from "./routes/catalogue.js";
 import { authRoutes } from "./routes/auth.js";
 import express from "express";
@@ -21,6 +22,7 @@ export function createApp({ jwtSecret, checkDatabase = pingDatabase }) {
 
   app.use(express.json({ limit: "100kb" }));
   app.use("/api/auth", authRoutes(jwtSecret));
+  app.use("/api/cart", cartRoutes(jwtSecret));
   app.use("/api", catalogue);
 
   app.use((_req, res) => {
