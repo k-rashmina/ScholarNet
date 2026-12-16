@@ -1,10 +1,16 @@
-# ScholarNet · Phase 08
+# ScholarNet
 
 ScholarNet is a MERN library app. Guests can search the catalogue, filter titles and add books to a cart. Signing in or registering merges the guest cart into the account. Members can review a mock rental, confirm it and view a private receipt. The API updates stock in a MongoDB transaction and sends a confirmation through Nodemailer.
 
 ## Run the app
 
-The client and server have separate npm packages. For a fresh installation follow the server and catalogue setup below first. If Phase 07 is already running, merge the changes into the existing project, keep server/.env and your cover PNGs, and start the client. No server changes or new database are needed.
+The client and server have separate npm packages. For a fresh installation follow the server and catalogue setup below first. For an existing installation, keep your server/.env, local covers and database. The full project pins Rollup to @rollup/wasm-node for Windows compatibility. Run `npm ci` in client when the client lockfile changes.
+
+### Quick start for reviewers
+
+1. Use Node.js 24. In server run `npm ci`, copy .env.example to .env and configure MONGODB_URI and JWT_SECRET as described below. Use an empty development database on Atlas or a replica set for checkout.
+2. In server run `npm run seed:demo` once to create the 20-book catalogue with original placeholder artwork. The command generates temporary PNGs, sends them through the same Multer and GridFS upload flow and deletes the temporary files. Stored images persist in MongoDB.
+3. Start the three processes below. Register a new account in the browser with a test address and a password of at least eight characters. The local SMTP preview captures confirmation emails on this computer.
 
 Run each row in a separate terminal from the indicated folder.
 
@@ -45,7 +51,9 @@ Keep your existing server/.env when upgrading. For a new setup copy .env.example
 
 If you already seeded the real books in Phase 04, keep your existing .env and covers. No reseeding is required.
 
-For a first import, place a PNG for each seedKey in server/src/seed/covers, for example the-hobbit.png. The cover files are supplied separately by the developer. Alternatively set BOOK_COVERS_DIR to an absolute directory in server/.env. From server, print the expected filenames with this command.
+For your own artwork, use `npm run seed` instead of the demo command on the first import. Both commands skip existing seed keys. Switching commands later leaves previously imported images and stock intact. To compare artwork use a separate empty development database.
+
+For a first import with your artwork, place a PNG for each seedKey in server/src/seed/covers, for example the-hobbit.png. The cover files are supplied separately by the developer. Alternatively set BOOK_COVERS_DIR to an absolute directory in server/.env. From server, print the expected filenames with this command.
 
 ```sh
 node --input-type=module -e "import {books} from './src/seed/books.js'; console.log(books.map(b => b.seedKey + '.png').join('\n'))"
@@ -135,7 +143,7 @@ Use authenticate('register', {name, email, password}) for signup. For existing a
 
 Use add(bookId, format, quantity) to increment, setQuantity(bookId, format, quantity, version) for an absolute quantity, and remove(bookId, format, version) to delete. Guests omit version. Guest data persists on this browser. Displaying fresh book information and checking stock require an API connection.
 
-## Phase 07 checkout and confirmation email
+## Rental checkout and confirmation email
 
 ### Upgrade and run
 
@@ -171,7 +179,7 @@ The email includes plain text and HTML. Sent means SMTP accepted the message, in
 
 ## Tests
 
-Run `npm test` from server for offline tests. The catalogue integration test generates temporary PNGs, so personal cover images are unnecessary for tests. Five groups need TEST_MONGODB_URI and are skipped by default. The checkout group also skips standalone MongoDB instances. For the full suite use an initialised local replica set with permission to create and remove a temporary database. Each order, account, cart and catalogue integration test creates a random ScholarNetTest_ database and removes only that database after the run. Use a dedicated test instance and keep the main Atlas credentials separate.
+Run `npm test` from server for offline tests. The catalogue integration test generates temporary PNGs, so personal cover images are unnecessary for tests. Six groups need TEST_MONGODB_URI and are skipped by default. The checkout and full journey groups also skip standalone MongoDB instances. For the full suite use a dedicated Atlas test cluster or an initialised local replica set with permission to create and remove a temporary database. Each order, account, cart and catalogue integration test creates a random ScholarNetTest_ database and removes only that database after the run. Use a dedicated test instance and keep the main Atlas credentials separate.
 
 PowerShell
 
@@ -185,3 +193,16 @@ macOS or Linux
 ```sh
 TEST_MONGODB_URI=mongodb://127.0.0.1:27017/ScholarNetTest?replicaSet=rs0 npm test
 ```
+
+## Assignment verification
+
+| Requirement | How to check it |
+| --- | --- |
+| Accounts | Register, sign out and log back in. The auth tests verify bcrypt password storage and JWT checks. |
+| Catalogue | Check 20 titles across all four categories. Open a detail page and load its GridFS cover. |
+| Search | Search for Bilbo, filter to Fiction and Hardcover and select available copies. The Hobbit should match fresh stock. Switch to Paperback and expect no matches. Clear all filters to check both pages. |
+| Cart | Add a guest item, refresh, register and check the merged cart. Change the quantity and sign back in to verify persistence. |
+| Checkout | Rent two available copies for LKR 200. Confirm the cart clears, stock decreases by two and the due date is 14 days after checkout. |
+| Email | Open the captured .eml file and compare the receipt ID, titles, formats, quantities, fees and dates with the order. |
+
+The integrated journey in server/test/journey.test.js uses the same client cart adapter as React against Express over HTTP. It captures the email content in memory. The separate order tests exercise Nodemailer with a local SMTP listener, including delivery failure and transaction rollback.
