@@ -4,3 +4,15 @@ node_modules/
 !.env.example
 dist/
 coverage/
+
+# Local artwork, captured messages and developer tools
+/server/src/seed/covers/*.png
+*.eml
+*.log
+*.pem
+*.key
+package-lock.backup.json
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
